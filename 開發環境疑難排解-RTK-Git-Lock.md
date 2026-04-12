@@ -50,7 +50,7 @@ VS Code 同時也有背景 Git process，例如 `git blame`、`git for-each-ref`
 
 這和當時看到的 stalled commands 與 `.git/index.lock` 符合。
 
-## 第一次修正
+## 嘗試過的修正
 
 一開始曾暫時把下面設定加到 `~/.zshenv`：
 
@@ -62,17 +62,9 @@ GIT_OPTIONAL_LOCKS=0
 
 後來 Claude Code 指出這個設定太粗，因為全域環境變數會影響所有 Git invocation，包括 commit、merge、pull、push 等 mutating operations。
 
-後續驗證顯示，在簡單的臨時 repo 裡，`GIT_OPTIONAL_LOCKS=0` 不會阻止正常 `git add` / `git commit` 取得必要 lock。不過，全域設定仍然被視為不適合，因為我們要處理的是 read-only query，而不是改變所有 Git 指令的預設行為。
+後續驗證顯示，在簡單的臨時 repo 裡，`GIT_OPTIONAL_LOCKS=0` 不會阻止正常 `git add` / `git commit` 取得必要 lock。
 
-## 最終修正
-
-移除 `~/.zshenv` 裡的全域設定：
-
-```text
-GIT_OPTIONAL_LOCKS=0
-```
-
-改成調整 Claude Code 的 RTK rewrite hook：
+第二次嘗試是調整 Claude Code 的 RTK rewrite hook：
 
 ```text
 ~/.claude/hooks/rtk-rewrite.sh
@@ -90,7 +82,37 @@ case "$REWRITTEN" in
 esac
 ```
 
-Mutating commands 保留正常 Git locking 行為：
+這個方向比較精準，但後來確認不可行。RTK 有 hook integrity check，安裝 hook 時會記錄 script hash。手動修改 hook 會造成 hash mismatch，`rtk verify` 失敗：
+
+```text
+FAIL  hook integrity check FAILED
+Expected: ef0d630994fd7ef5f2b84fb66cd6249c493bb8736bcacd4734d7c798125018fb
+Actual:   481ae0e1200b816908b9048cbdb0dcdb916f281d4c365d94feef34928ddabea0
+```
+
+因此手改 hook 不是可維護方案。
+
+## 最終修正
+
+採用 `GIT_OPTIONAL_LOCKS=0`，但保留 RTK 官方 hook，不手動修改 hook。
+
+`~/.zshenv` 目前保留：
+
+```bash
+# Keep read-only Git queries from taking optional index locks in agent/IDE shells.
+# Required because RTK hook integrity prevents manual per-command hook edits.
+export GIT_OPTIONAL_LOCKS=0
+```
+
+Claude Code RTK hook 用官方方式還原：
+
+```bash
+rtk init -g --auto-patch
+```
+
+這會讓 hook hash 回到 RTK 記錄值，避免 integrity check 失敗。雖然全域 env 影響所有 shell session，但實測 `GIT_OPTIONAL_LOCKS=0` 不會阻止正常 `git add` / `git commit` 取得必要 lock；它主要避免 Git 做 optional index refresh / cache update 時拿 lock。
+
+Mutating commands 維持正常 Git locking 行為：
 
 - `rtk git add`
 - `rtk git commit`
@@ -100,19 +122,34 @@ Mutating commands 保留正常 Git locking 行為：
 
 ## 驗證
 
-確認 hook 語法：
+確認 RTK hook integrity：
 
 ```bash
-bash -n ~/.claude/hooks/rtk-rewrite.sh
+rtk verify
 ```
 
 結果：
 
 ```text
-hook_syntax_ok
+PASS  hook integrity verified
+141/141 tests passed
 ```
 
-確認全域 env var 已移除：
+確認 hook hash 與 RTK 記錄一致：
+
+```bash
+shasum -a 256 ~/.claude/hooks/rtk-rewrite.sh
+cat ~/.claude/hooks/.rtk-hook.sha256
+```
+
+結果：
+
+```text
+ef0d630994fd7ef5f2b84fb66cd6249c493bb8736bcacd4734d7c798125018fb
+ef0d630994fd7ef5f2b84fb66cd6249c493bb8736bcacd4734d7c798125018fb  rtk-rewrite.sh
+```
+
+確認新 shell 讀到 env var：
 
 ```bash
 zsh -lc 'print ${GIT_OPTIONAL_LOCKS:-unset}'
@@ -121,45 +158,14 @@ zsh -lc 'print ${GIT_OPTIONAL_LOCKS:-unset}'
 結果：
 
 ```text
-unset
+0
 ```
 
-直接測試 hook rewrite 行為：
+確認 RTK 正常執行：
 
 ```bash
-printf '%s' '{"tool_input":{"command":"git status"}}' \
-  | ~/.claude/hooks/rtk-rewrite.sh \
-  | jq -r '.hookSpecificOutput.updatedInput.command'
-```
-
-結果：
-
-```text
-rtk git --no-optional-locks status
-```
-
-```bash
-printf '%s' '{"tool_input":{"command":"git diff .github/"}}' \
-  | ~/.claude/hooks/rtk-rewrite.sh \
-  | jq -r '.hookSpecificOutput.updatedInput.command'
-```
-
-結果：
-
-```text
-rtk git --no-optional-locks diff .github/
-```
-
-```bash
-printf '%s' '{"tool_input":{"command":"git commit -m test"}}' \
-  | ~/.claude/hooks/rtk-rewrite.sh \
-  | jq -r '.hookSpecificOutput.updatedInput.command // empty'
-```
-
-結果：
-
-```text
-rtk git commit -m test
+rtk git status
+git status --short --untracked-files=no
 ```
 
 確認沒有 Git lock 殘留：
@@ -178,28 +184,27 @@ find .git -maxdepth 2 -name '*.lock' -ls
 
 最可能的根因：
 
-> RTK / Claude Code rewrite hooks 會把 read-only Git query 轉成 RTK-managed Git command；這些 command 偶爾會執行過久，持有 optional index lock 或阻塞其他 Git 操作。修正應該限定在 read-only Git query，不應改變全域 Git 行為。
+> RTK / Claude Code rewrite hooks 會把 read-only Git query 轉成 RTK-managed Git command；這些 command 偶爾會執行過久，持有 optional index lock 或阻塞其他 Git 操作。理想修正應該在 RTK rewrite registry 對 read-only Git commands 自動加 `--no-optional-locks`。在 RTK upstream 支援前，本機採用 `GIT_OPTIONAL_LOCKS=0` 作為 workaround，避免手動修改 hook 破壞 integrity check。
 
 ## 操作指引
 
-手動做 read-only Git inspection 時，優先使用：
+目前本機採用 `~/.zshenv`：
 
 ```bash
-rtk git --no-optional-locks status
-rtk git --no-optional-locks diff
-rtk git --no-optional-locks log
-rtk git --no-optional-locks show
-rtk git --no-optional-locks branch
-rtk git --no-optional-locks worktree
+export GIT_OPTIONAL_LOCKS=0
 ```
 
-mutating Git operations 不要加 `--no-optional-locks`：
+不要手動修改：
+
+```text
+~/.claude/hooks/rtk-rewrite.sh
+```
+
+如果 hook 被手動改過，使用下列指令還原：
 
 ```bash
-rtk git add
-rtk git commit
-rtk git pull
-rtk git push
+rtk init -g --auto-patch
+rtk verify
 ```
 
 ## 如果 Git 又卡住
@@ -229,5 +234,6 @@ rtk git push
 ## 後續事項
 
 - 可以考慮 upstream 到 RTK rewrite registry，讓 `rtk rewrite 'git status'` 直接產生 `rtk git --no-optional-locks status`。
-- RTK 升級後要重新檢查本機 hook，因為 `~/.claude/hooks/rtk-rewrite.sh` 可能被覆蓋。
+- 不要手動 patch `~/.claude/hooks/rtk-rewrite.sh`，否則 RTK hook integrity check 會失敗。
+- RTK 升級後重新跑 `rtk verify`，確認 hook integrity 與 rewrite 行為。
 - 如果 VS Code 持續產生長時間 `git blame` 或 `for-each-ref` process，另行檢查 VS Code Git extension 設定。
