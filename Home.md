@@ -1,26 +1,25 @@
-# tachigo
+# tachigo Wiki（已降級為入口頁）
 
-Twitch 直播平台的忠誠點數系統。觀眾觀看直播，透過定時 Heartbeat 回報賺取專屬代幣；代幣可以折抵商品、換裝虛擬角色、參與投票與賭局。
+> ⚠️ **此 Wiki 不再維護為獨立 source of truth。**
+>
+> - **工程 / 技術文件**正式入口：[Dev Portal](https://tachigo-dev-portal.pages.dev/tachigo/) 與 repo [`docs/`](https://github.com/nurockplayer/tachigo/tree/develop/docs)
+> - 下方舊頁為**歷史封存**內容，尚未遷移、可能過時，僅供參考
+> - 背景與決策見 [discussion #877](https://github.com/nurockplayer/tachigo/discussions/877)
 
-## 這個系統做什麼
+## 正式文件入口
 
-```
-觀眾看直播 → Heartbeat 回報 → 賺代幣 → 用代幣換好處
-```
+- 📘 **[Dev Portal](https://tachigo-dev-portal.pages.dev/tachigo/)** — 工程文件、source index、domain maps、AI agent 入口
+- 📂 **[repo `docs/`](https://github.com/nurockplayer/tachigo/tree/develop/docs)** — 架構設計、API 規格、技術決策
+- 🐙 **[GitHub Repo](https://github.com/nurockplayer/tachigo)** ／ **[Issues](https://github.com/nurockplayer/tachigo/issues)**
 
-每個經紀公司有自己的代幣。代幣不能轉讓，只能用來消費，代表的是觀眾對這個頻道的忠誠度。
+## 歷史封存頁（非 source of truth）
 
-## 文件導覽
+以下頁面保留供歷史參考，內容可能已過時，不應作為實作依據：
 
 | 頁面 | 內容 |
 |---|---|
-| [[產品說明]] | tachigo 完整功能介紹 |
-| [[Token 經濟]] | 代幣怎麼賺、怎麼花、為什麼這樣設計 |
-| [[名詞解釋]] | Agency、Soulbound、Token Sink 等專業術語 |
-| [[決策紀錄]] | 重要架構決策的討論結果 |
-
-## 開發資源
-
-- [系統架構圖](https://github.com/nurockplayer/tachigo/blob/develop/docs/architecture.md)（工程師用）
-- [GitHub Issues](https://github.com/nurockplayer/tachigo/issues)
-- [GitHub Repo](https://github.com/nurockplayer/tachigo)
+| [[產品說明]] | tachigo 完整功能介紹（歷史） |
+| [[Token 經濟]] | 代幣經濟設計（歷史） |
+| [[名詞解釋]] | Agency、Soulbound、Token Sink 等術語（歷史） |
+| [[決策紀錄]] | 架構決策紀錄（歷史） |
+| [[開發環境疑難排解-RTK-Git-Lock\|開發環境疑難排解：RTK Git Lock]] | RTK Git Lock 排解（歷史） |

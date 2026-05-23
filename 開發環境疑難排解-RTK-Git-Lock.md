@@ -1,3 +1,6 @@
+> ⚠️ **此頁為歷史封存內容，非 source of truth。**
+> tachigo 工程／技術文件正式入口為 [Dev Portal](https://tachigo-dev-portal.pages.dev/tachigo/) 與 repo `docs/`。本頁保留供歷史參考，可能已過時，不應作為實作依據。背景見 [discussion #877](https://github.com/nurockplayer/tachigo/discussions/877)。
+
 # 開發環境疑難排解：RTK Git Lock
 
 日期：2026-04-12
